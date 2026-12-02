@@ -161,6 +161,16 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
                 if ($owner != $gibbonPersonID) {
                     $notificationSender->addNotification($owner, __('Your trip request has been rejected by {person}. Please see their comments for more details.', ['person' => $personName]).$commentText, $moduleName, $notificationURL);
                 }
+            } elseif ($action == 'Cancellation') {
+                if (!$tripGateway->update($tripPlannerRequestID, ['status' => 'Cancelled'])) {
+                    $URL .= '&return=error2';
+                    header("Location: {$URL}");
+                    exit();
+                }
+
+                if ($owner != $gibbonPersonID) {
+                    $notificationSender->addNotification($owner, __('Your trip request has been cancelled by {person}. Please see their comments for more details.', ['person' => $personName]).$commentText, $moduleName, $notificationURL);
+                }
             } elseif ($action == 'Comment') {
                 tripCommentNotifications($tripPlannerRequestID, $gibbonPersonID, $personName, $tripLogGateway, $trip, $comment, $notificationSender);
             } elseif ($action == 'Pre-Approval') {

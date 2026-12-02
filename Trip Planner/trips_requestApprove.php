@@ -60,6 +60,8 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
             renderTrip($container, $tripPlannerRequestID, false);
         } elseif ($trip['status'] == 'Rejected'){
             $page->addMessage(__m('This trip has been rejected. No further edits or approval can be made to it.'));
+        } elseif ($trip['status'] == 'Cancelled'){
+            $page->addMessage(__m('This trip has been cancelled. No further edits or approval can be made to it.'));
         } elseif ($trip['status'] != 'Approved'){
             $page->addError(__('You do not have access to this action.'));
         }

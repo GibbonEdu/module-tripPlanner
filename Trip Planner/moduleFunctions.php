@@ -545,7 +545,7 @@ function renderTrip(ContainerInterface $container, $tripPlannerRequestID, $appro
         $row = $form->addRow();
             $row->addLabel('action', __('Action'));
             $row->addSelect('action')
-                ->fromArray(['Approval', 'Rejection', 'Comment', 'Pre-Approval']);
+                ->fromArray(['Approval', 'Rejection', 'Comment', 'Pre-Approval', 'Cancellation']);
     }
 
     if (!$readOnly) {
