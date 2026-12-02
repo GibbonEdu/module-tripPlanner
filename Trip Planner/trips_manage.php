@@ -32,6 +32,11 @@ require_once __DIR__ . '/moduleFunctions.php';
 
 $page->breadcrumbs->add(__('Manage Trip Requests'));
 
+$tripOutcome = $_GET['tripOutcome'] ?? '';
+if (in_array($tripOutcome, ['Cancelled', 'Rejected'])) {
+    $page->addMessage(__m('This trip has been {status}. No further edits or approval can be made to it.', ['status' => __(strtolower($tripOutcome))]));
+}
+
 if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage.php')) {
     $page->addError(__('You do not have access to this action.'));
 } else {
@@ -139,10 +144,10 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
         return $row;
     });
 
-    $filters = array_reduce(getStatuses(), function($filters, $status) {
-        $filters['status::' . $status] = __('Status') . ': ' . __($status);
+    $filters = array_reduce(getStatuses(), function ($filters, $status) {
+        $filters['status:' . $status] = __('Status') . ': ' . __($status);
         return $filters;
-    });
+    }, []);
 
     $filters['showActive:Y'] = __m('Upcoming / Approved Trips');
     
@@ -187,6 +192,13 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
                     ->setIcon('iconTick');
             }
 
+            if ($highestAction == 'Manage Trips_full' && $trip['status'] != 'Cancelled') {
+                $actions->addAction('cancel', __('Cancel'))
+                    ->setURL('/modules/Trip Planner/trips_requestApprove.php')
+                    ->addParam('mode', 'cancel')
+                    ->setIcon('iconCross');
+            }
+
             $actions->addAction('view', __('View Details'))
                 ->setURL('/modules/Trip Planner/trips_requestView.php');
 
@@ -194,6 +206,11 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
                 $actions->addAction('edit', __('Edit'))
                     ->addParam('mode', 'edit')
                     ->setURL('/modules/Trip Planner/trips_submitRequest.php');
+            }
+
+            if (($highestAction == 'Manage Trips_full' || $gibbonPersonID == $trip['creatorPersonID']) && $trip['status'] == 'Draft') {
+                $actions->addAction('delete', __('Delete'))
+                    ->setURL('/modules/Trip Planner/trips_requestDelete.php');
             }
     });
         

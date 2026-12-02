@@ -284,6 +284,8 @@ function renderTrip(ContainerInterface $container, $tripPlannerRequestID, $appro
     $form = Form::create('tripForm', $link);
     $form->addHiddenValue('address', $session->get('address'));
     $form->addHiddenValue('tripPlannerRequestID', $tripPlannerRequestID);
+    $form->addHiddenValue('gibbonSchoolYearID', $_REQUEST['gibbonSchoolYearID'] ?? $trip['gibbonSchoolYearID'] ?? '');
+    $form->addHiddenValue('mode', $_REQUEST['mode'] ?? '');
 
     if ($gibbonPersonID == $trip['creatorPersonID'] or $highestAction == 'Manage Trips_full') {
         //Edit
@@ -541,18 +543,27 @@ function renderTrip(ContainerInterface $container, $tripPlannerRequestID, $appro
         $row->addContent($table->render($tripLogGateway->queryLogs($logCiteria)));
     }
 
+    $cancelOnly = $approveMode && ($_REQUEST['mode'] ?? '') === 'cancel';
+
     if ($approveMode) {
         $row = $form->addRow();
             $row->addLabel('action', __('Action'));
-            $row->addSelect('action')
-                ->fromArray(['Approval', 'Rejection', 'Comment', 'Pre-Approval', 'Cancellation']);
+            $actionSelect = $row->addSelect('action')->required();
+            if ($cancelOnly) {
+                $actionSelect->fromArray(['Cancellation' => __('Cancellation')])->selected('Cancellation');
+            } else {
+                $actionSelect->fromArray(['Approval', 'Rejection', 'Comment', 'Pre-Approval', 'Cancellation']);
+            }
     }
 
     if (!$readOnly) {
         $row = $form->addRow();
             $col = $row->addColumn();
                 $col->addLabel('comment', __('Comment'));
-                $col->addTextarea('comment');
+                $commentField = $col->addTextarea('comment');
+                if ($cancelOnly) {
+                    $commentField->required();
+                }
 
         $row = $form->addRow();
             $row->addSubmit();

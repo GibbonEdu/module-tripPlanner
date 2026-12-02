@@ -2,7 +2,7 @@ CHANGELOG
 =========
 v1.8.12
 -------
-Added the ability for approvers to cancel a trip request, with a matching log entry and notification
+Added the ability to delete draft trip requests and allowed admins to cancel any trip request
 
 v1.8.11
 -------

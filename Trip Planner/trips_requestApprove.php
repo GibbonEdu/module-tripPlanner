@@ -24,9 +24,11 @@ use Gibbon\Module\TripPlanner\Domain\TripLogGateway;
 
 require_once __DIR__ . '/moduleFunctions.php';
 
+$cancelOnly = ($_GET['mode'] ?? '') === 'cancel';
+
 $page->breadcrumbs
         ->add(__('Manage Trip Requests'), 'trips_manage.php')
-        ->add(__('Approve Request'));
+        ->add($cancelOnly ? __('Cancel Request') : __('Approve Request'));
 
 if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage.php')) {
     //Acess denied
@@ -40,30 +42,33 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
     $tripPlannerRequestID = $_GET['tripPlannerRequestID'] ?? '';
     $trip = $tripGateway->getByID($tripPlannerRequestID);
 
+    $highestAction = getHighestGroupedAction($guid, '/modules/Trip Planner/trips_manage.php', $connection2);
+    $canCancelOverride = $highestAction == 'Manage Trips_full' && !empty($trip) && $trip['status'] != 'Cancelled';
+
     if (empty($tripPlannerRequestID) || empty($trip)) {
         $page->addError(__('Invalid Trip Request Selected.'));
-    } elseif ($trip['creatorPersonID'] == $session->get('gibbonPersonID')) {
+    } elseif ($trip['creatorPersonID'] == $gibbonPersonID && !$canCancelOverride) {
         $page->addError(__('A trip cannot be approved by the same person who created it.'));
+    } elseif ($cancelOnly && !$canCancelOverride) {
+        $page->addError(__('You do not have access to this action.'));
     } else {
-
-        $approval = $container->get(TripLogGateway::class)->selectBy([
-            'tripPlannerRequestID' => $trip['tripPlannerRequestID'],
-            'gibbonPersonID' => $gibbonPersonID,
-            'action' => 'Approval - Partial'
-        ]);
-
-        if (needsApproval($container, $gibbonPersonID, $tripPlannerRequestID)) {
-            $highestAction = getHighestGroupedAction($guid, '/modules/Trip Planner/trips_manage.php', $connection2);
+        if (needsApproval($container, $gibbonPersonID, $tripPlannerRequestID) || $canCancelOverride) {
             renderTrip($container, $tripPlannerRequestID, true, false, true, $highestAction);
-        } elseif ($approval->isNotEmpty()) {
-            $page->addMessage(__('You have already approved this trip, it is currently pending additional approval from other users.'));
-            renderTrip($container, $tripPlannerRequestID, false);
-        } elseif ($trip['status'] == 'Rejected'){
-            $page->addMessage(__m('This trip has been rejected. No further edits or approval can be made to it.'));
-        } elseif ($trip['status'] == 'Cancelled'){
-            $page->addMessage(__m('This trip has been cancelled. No further edits or approval can be made to it.'));
-        } elseif ($trip['status'] != 'Approved'){
-            $page->addError(__('You do not have access to this action.'));
+        } else {
+            $approval = $container->get(TripLogGateway::class)->selectBy([
+                'tripPlannerRequestID' => $trip['tripPlannerRequestID'],
+                'gibbonPersonID' => $gibbonPersonID,
+                'action' => 'Approval - Partial'
+            ]);
+
+            if ($approval->isNotEmpty()) {
+                $page->addMessage(__('You have already approved this trip, it is currently pending additional approval from other users.'));
+                renderTrip($container, $tripPlannerRequestID, false);
+            } elseif (in_array($trip['status'], ['Rejected', 'Cancelled'])) {
+                $page->addMessage(__m('This trip has been {status}. No further edits or approval can be made to it.', ['status' => __(strtolower($trip['status']))]));
+            } elseif ($trip['status'] != 'Approved') {
+                $page->addError(__('You do not have access to this action.'));
+            }
         }
-    } 
-}   
+    }
+}
