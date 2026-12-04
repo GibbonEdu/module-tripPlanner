@@ -321,3 +321,10 @@ $sql[$count][1] = "";
 ++$count;
 $sql[$count][0] = '1.8.11';
 $sql[$count][1] = "";
+
+//v1.8.12
+++$count;
+$sql[$count][0] = '1.8.12';
+$sql[$count][1] = "
+UPDATE gibbonAction SET URLList='trips_manage.php,trips_requestDelete.php' WHERE (name='Manage Trips' OR name='Manage Trips_full') AND gibbonModuleID=(SELECT gibbonModuleID FROM gibbonModule WHERE name='Trip Planner');end
+";

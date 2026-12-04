@@ -22,10 +22,11 @@ $personName = Format::name('', $session->get('preferredName'), $session->get('su
 $approverGateway = $container->get(ApproverGateway::class);
 $approver = $approverGateway->selectApproverByPerson($gibbonPersonID);
 $isApprover = !empty($approver);
-$finalApprover = $isApprover ? $approver['finalApprover'] : false;
+$highestAction = getHighestGroupedAction($guid, '/modules/Trip Planner/trips_manage.php', $connection2);
+$isFull = $highestAction == 'Manage Trips_full';
 
-if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage.php') || !$isApprover) {
-    //Acess denied
+if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage.php') || (!$isApprover && !$isFull)) {
+    // Access denied
     $URL .= '/trips_manage.php&return=error0';
     header("Location: {$URL}");
     exit();
@@ -39,24 +40,36 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
         $settingGateway = $container->get(SettingGateway::class);
         $riskAssessmentApproval = $settingGateway->getSettingByScope('Trip Planner', 'riskAssessmentApproval');
 
-        $title = $trip['title'];
         $status = $trip['status'];
         $owner = $trip['creatorPersonID'];
+        $action = $_POST['action'] ?? '';
+        $comment = trim($_POST['comment'] ?? '');
+        $cancelOnly = ($_POST['mode'] ?? '') === 'cancel';
+        $canApprove = needsApproval($container, $gibbonPersonID, $tripPlannerRequestID);
+        $canCancelOverride = $isFull && $status != 'Cancelled';
 
-        // Approver cannot approve their own trip
-        if ($owner == $session->get('gibbonPersonID')) {
+        // Mode accepts Cancellation only
+        if ($cancelOnly && (!$canCancelOverride || $action != 'Cancellation')) {
+            $URL .= '/trips_manage.php&return=error0';
+            header("Location: {$URL}");
+            exit();
+        }
+
+        // Approver cannot approve their own trip (full admins may still cancel)
+        if ($owner == $gibbonPersonID && !($action == 'Cancellation' && $canCancelOverride)) {
             $URL .= '/trips_manage.php&return=error1';
             header("Location: {$URL}");
             exit();
         }
 
-        if (needsApproval($container, $gibbonPersonID, $tripPlannerRequestID)) {
-            $URL .= '/trips_requestApprove.php&tripPlannerRequestID=' . $tripPlannerRequestID;
+        if ($canApprove || ($action == 'Cancellation' && $canCancelOverride)) {
+            $gibbonSchoolYearID = $_POST['gibbonSchoolYearID'] ?? $trip['gibbonSchoolYearID'] ?? '';
+            $URL .= '/trips_requestApprove.php&tripPlannerRequestID=' . $tripPlannerRequestID . '&gibbonSchoolYearID=' . $gibbonSchoolYearID;
+            if ($cancelOnly) {
+                $URL .= '&mode=cancel';
+            }
 
-            $action = $_POST['action'] ?? '';
-            $comment = $_POST['comment'] ?? '';
-
-            if (empty($action) || (empty($comment) && $action == 'Comment')) {
+            if (empty($action) || (empty($comment) && ($action == 'Comment' || $action == 'Cancellation'))) {
                 $URL .= '&return=error1';
                 header("Location: {$URL}");
                 exit();
@@ -161,6 +174,16 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
                 if ($owner != $gibbonPersonID) {
                     $notificationSender->addNotification($owner, __('Your trip request has been rejected by {person}. Please see their comments for more details.', ['person' => $personName]).$commentText, $moduleName, $notificationURL);
                 }
+            } elseif ($action == 'Cancellation') {
+                if (!$tripGateway->update($tripPlannerRequestID, ['status' => 'Cancelled'])) {
+                    $URL .= '&return=error2';
+                    header("Location: {$URL}");
+                    exit();
+                }
+
+                if ($owner != $gibbonPersonID) {
+                    $notificationSender->addNotification($owner, __('Your trip request has been cancelled by {person}. Please see their comments for more details.', ['person' => $personName]).$commentText, $moduleName, $notificationURL);
+                }
             } elseif ($action == 'Comment') {
                 tripCommentNotifications($tripPlannerRequestID, $gibbonPersonID, $personName, $tripLogGateway, $trip, $comment, $notificationSender);
             } elseif ($action == 'Pre-Approval') {
@@ -192,16 +215,15 @@ if (!isActionAccessible($guid, $connection2, '/modules/Trip Planner/trips_manage
                 exit();
             }
 
-            //Send notifications
+            // Send notifications
             $notificationSender->sendNotifications();
 
-            //When PHP 8 is supported, replace this with str_starts_with
-            $approval = 'Approval';
-            if (substr($action, 0, strlen($approval)) == $approval) {
-                $URL = $absoluteURL . '/index.php?q=/modules/' . $moduleName . '/trips_manage.php';
+            $URL = $absoluteURL.'/index.php?q=/modules/'.str_replace(' ', '%20', $moduleName).'/trips_manage.php&gibbonSchoolYearID='.$gibbonSchoolYearID.'&return=success0';
+            if ($action == 'Cancellation') {
+                $URL .= '&tripOutcome=Cancelled';
+            } elseif ($action == 'Rejection') {
+                $URL .= '&tripOutcome=Rejected';
             }
-
-            $URL .= '&return=success0';
             header("Location: {$URL}");
             exit();
         } else {
